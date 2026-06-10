@@ -253,27 +253,13 @@ Honest about what this does *not* do well — and the simple fix for each:
 
 ## §7 — one design decision I intentionally did not automate
 
-<!-- Vatsal: this is your draft, polished — read it aloud and make the voice yours before committing. 10% of the grade. -->
+There are two types of detection when it comes to judge contamination/interference:
 
-I deliberately did **not** automate one half of judge-contamination detection. There are two kinds:
+**i) Structural smuggle:** the judge writes an answer instead of a justification. This can be detected by length/format, so my solution was to add a "bounded justification gate" to the aggregator that essentially checks the format (strength/weakness framing) and a character cap (~140); it prevents an answer being smuggled in as a justification.
 
-**i) Structural smuggle** — a judge writes an *answer* where a justification should go. This one is
-detectable by length and format, so I *did* automate it: a **bounded justification gate** in the
-aggregator checks the strength/weakness framing and a ~140-character cap, which stops a real answer
-being smuggled in as a "justification."
+**ii) Semantic contamination:** a subtle rewrite that gives us a biased score. This layer is the part I chose not to automate, since the calculation of the score is abstracted we don't know whether it is biased or not; if we use a stronger model to judge the judge, it just extends the problem to another layer, never truly resolving the main issue.
 
-**ii) Semantic contamination** — a subtle rewrite that gives us a biased score. This is the part I
-chose *not* to automate. The score itself is abstracted away, so I can't tell from the outside whether
-it's biased or honest; and if I use a stronger model to judge the judge, that just extends the problem
-to another layer without ever resolving the real issue. A detector that catches the easy cases but
-misses the hard ones is worse than none — it makes the scores *look* trustworthy while the real
-contamination slips through, which would render the whole council moot. I could have bolted one on; I
-chose not to.
-
-So review of the judge's justification stays with a **human in the loop** — someone who can weigh the
-answer, the score, and the justification together and apply judgment a model can't, without being
-lulled by a check that only *looks* reliable. Surfacing the gap honestly beats faking a guarantee —
-which is the whole point of this project.
+If a detector only catches the easy cases but misses the hard ones, it leads to false confidence. So review of the judge's justification is left to a HITL: read the answer, score and justification, and give a proper take.
 
 ---
 
