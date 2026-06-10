@@ -244,6 +244,15 @@ that each choice was deliberate, not a guess.
 
 ---
 
+### D24 — Aggregate twice: pick the winner, then finalize confidence after verification
+- **Decided:** Run `aggregate()` twice per question. The **first pass** picks the winner with `verification_pass_rate = None` (dropped + renormalized); the post-gate then verifies *that winner's* citations; the **second pass** re-runs `aggregate()` with the real `verification_pass_rate` to finalize the confidence score.
+- **Why:** The spec lists `verification_pass_rate` as a confidence signal **and** puts citation verification in the post-gate — which runs *after* the aggregator. So the signal doesn't exist when the aggregator first runs. The two-pass approach breaks that chicken-and-egg: find the winner, verify *only* the winner (not the losers — saves URL fetches), then fold verification back into confidence. The winner is identical on both passes (verification isn't a ranking input), and `aggregate()` is pure logic, so the extra pass costs **zero** API calls.
+- **Instead of:** Verifying all three answers' citations before a single aggregate (wasteful — checks losing answers), or moving confidence-finalization out of the aggregator into the post-gate/decision layer (splits the confidence logic across modules).
+- **Not in the spec:** The spec's diagram shows the aggregator once, before the post-gate; the second pass is my addition to resolve the ordering dependency the diagram doesn't.
+- **Defending it:** "The spec makes verification a confidence signal but produces it after the aggregator. So I aggregate once to pick the winner, verify just the winner, then re-aggregate to finalize confidence — deterministic, same winner, and free because aggregation is pure logic."
+
+---
+
 ## If I had another day (improvement backlog)
 
 Pulled from the "with more time" notes above — these become the README's "if I had another day" section.

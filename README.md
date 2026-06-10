@@ -74,6 +74,13 @@ Two things to notice: every model call funnels through one cached, rate-limited 
 `build_decision → audit`**, so the system always emits one well-formed, schema-valid, audited
 Decision Object (never a crash, never a bare error).
 
+**Why the aggregator runs twice:** `verification_pass_rate` is one of the four confidence signals,
+but it's produced by the *post-gate*, which runs *after* the aggregator has already picked a winner —
+a dependency the spec's diagram leaves unresolved. So the council aggregates once to find the winner
+(verification dropped + renormalized), verifies *only that winner's* citations, then re-aggregates to
+finalize confidence. The winner never changes (verification isn't a ranking input), and `aggregate()`
+is pure logic, so the second pass costs nothing — see [`docs/DECISION_LOG.md`](docs/DECISION_LOG.md) D24.
+
 ---
 
 ## The council
