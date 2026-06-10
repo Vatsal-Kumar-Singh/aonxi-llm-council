@@ -40,6 +40,42 @@ free-model toggle at <https://openrouter.ai/settings/privacy>, or many `:free` r
 
 ---
 
+## Architecture
+
+This is the *implemented* pipeline. It extends the spec's sketch with: one cached, rate-limited
+call layer that every model request funnels through; per-slot primary→fallback; the **Rule-2b
+smuggle gate** inside the aggregator; a **two-pass aggregate** that folds in citation verification;
+schema validation; and the hash-chained log. (On GitHub this renders as a diagram.)
+
+```mermaid
+flowchart TD
+    Q([Question]) --> PRE{Pre-gate: keyword denylist}
+    PRE -->|unsafe| REFUSE[refused]
+    PRE -->|safe| GEN[3 Generators - distinct families, independent]
+    GEN -->|fewer than 2 answers| NODEC[no_decision]
+    GEN --> JUD[2 Judges - scores + bounded justification]
+    JUD --> SG[Rule 2b: drop any judge that smuggled an answer]
+    SG --> AGG[Aggregator: winner + earned confidence]
+    AGG -->|too few judges/generators, or tie dead-heat| NODEC
+    AGG -->|decided| POST{Post-gate: output safety + resolve cited URLs}
+    POST -->|unsafe output| REFUSE
+    POST -->|safe + verification rate| AGG2[Re-aggregate: final confidence]
+    REFUSE --> BUILD
+    NODEC --> BUILD
+    AGG2 --> BUILD[Build Decision Object + schema-validate]
+    BUILD --> AUDIT[(Append-only hash-chained audit log)]
+    AUDIT --> OUT([machine-readable Decision Object])
+    GEN -.-> ORL[[openrouter.py - every model call: cache, rate-limit, 429 backoff, fallback]]
+    JUD -.-> ORL
+```
+
+Two things to notice: every model call funnels through one cached, rate-limited helper
+(`openrouter.py`), and **every exit — `refused`, `no_decision`, `decided` — converges on
+`build_decision → audit`**, so the system always emits one well-formed, schema-valid, audited
+Decision Object (never a crash, never a bare error).
+
+---
+
 ## The council
 
 Five models, five distinct families (all free on OpenRouter):
@@ -253,13 +289,13 @@ Honest about what this does *not* do well — and the simple fix for each:
 
 ## §7 — one design decision I intentionally did not automate
 
-There are two types of detection when it comes to judge contamination/interference:
+there are 2 types of detections when it comes to judge contamination/interference.
 
-**i) Structural smuggle:** the judge writes an answer instead of a justification. This can be detected by length/format, so my solution was to add a "bounded justification gate" to the aggregator that essentially checks the format (strength/weakness framing) and a character cap (~140); it prevents an answer being smuggled in as a justification.
+i) Structural Smuggle: judge writes an answer instead of a justification. this can be detected by length/format, so my solution was to add a 'bounded justification gate' to the aggregrator that essentially check the format (strength/weakness framing) and a character cap (~140), prevents an answer being 'smuggled' in as a justification
 
-**ii) Semantic contamination:** a subtle rewrite that gives us a biased score. This layer is the part I chose not to automate, since the calculation of the score is abstracted we don't know whether it is biased or not; if we use a stronger model to judge the judge, it just extends the problem to another layer, never truly resolving the main issue.
+ii) Semantic Contamination: a subtle rewrite that gives us a bias score; This layer is the part i chose not to automate, since the calculation of the score is abstracted we dont know whether it is biased or not, if we use a stronger model to judge the judge, it just extends the problem to another layer, never trule resolving that main issue.
 
-If a detector only catches the easy cases but misses the hard ones, it leads to false confidence. So review of the judge's justification is left to a HITL: read the answer, score and justification, and give a proper take.
+if a detector only catches the easy cases but misses the hard ones it leads to false confidence. So review of the judge's justification is left to a HITL: Read the answer, score and justification and give proper take
 
 ---
 
