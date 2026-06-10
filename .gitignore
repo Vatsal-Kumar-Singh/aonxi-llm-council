@@ -1,0 +1,30 @@
+# secrets — never commit
+.env
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# os / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# dev response cache (D2) — not a deliverable
+cache/
+
+# throwaway dev/probe scripts — not a deliverable
+scratch/
+
+# --- internal, NOT part of the public submission ---
+# Aonxi's private take-home brief — never publish
+PROJECT_SPEC.md
+# starter-pack rules + my private working notes
+CLAUDE.md
+CODE_STYLE.md
+PROGRESS_CHECKLIST.md
+# my personal interview-revision prep — for me, not the reviewer
+REVISION.md

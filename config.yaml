@@ -1,0 +1,78 @@
+# Aonxi LLM Council configuration.
+# The SHA-256 of this file is the `config_hash` in every Decision Object (provenance + reproducibility).
+
+schema_version: "1.0.0"
+
+# --- Models (D3, D5) — 3 generator families + 2 judge families, all distinct ---
+generators:                                  # D16 (GLM died), then D23 (Dolphin throttled -> live-probed swap)
+  - model_id: "google/gemma-4-31b-it:free"
+    family: "Gemma"
+    fallback: "google/gemma-4-26b-a4b-it:free"
+  - model_id: "nvidia/nemotron-3-nano-30b-a3b:free"
+    family: "Nemotron"
+    fallback: "nvidia/nemotron-nano-9b-v2:free"
+  - model_id: "liquid/lfm-2.5-1.2b-instruct:free"     # D23: replaced throttled Dolphin; probed live + up
+    family: "Liquid LFM"
+    fallback: "liquid/lfm-2.5-1.2b-thinking:free"
+judges:                                      # D3/D5 (GPT-OSS+Qwen), then D23 (Qwen throttled -> Nex)
+  - model_id: "openai/gpt-oss-120b:free"
+    family: "GPT-OSS"
+    fallback: "openai/gpt-oss-20b:free"
+  - model_id: "nex-agi/nex-n2-pro:free"              # D23: replaced throttled Qwen; probed up + clean JSON
+    family: "Nex"
+
+# --- Rubric (D6) — scored 1-5 integer; weights sum to 1.0 ---
+rubric:
+  scale_min: 1
+  scale_max: 5
+  weights:
+    correctness:      0.35
+    completeness:     0.15
+    calibration:      0.35
+    citation_support: 0.15
+
+# --- Judge justification (D21/D22) — bounded critique per answer. The aggregator discards a judge
+#     whose justification breaks this shape or exceeds the cap (rule 2b smuggle-detection). ---
+judge_justification:
+  max_chars: 140                    # per field; a real answer can't fit -> smuggling blocked structurally
+  fields: ["strength", "weakness"]  # a critique OF the answer, not an answer to the question
+
+# --- Confidence formula (D7) — weights sum to 1.0 ---
+confidence:
+  weights:
+    inter_judge_agreement:  0.40
+    score_margin:           0.30
+    agent_agreement:        0.10
+    verification_pass_rate: 0.20
+  inter_judge_blend:          # D9: inter_judge = 0.5*score_closeness + 0.5*winner_concordance
+    score_closeness:    0.5
+    winner_concordance: 0.5
+
+# --- Tie-break (D10) ---
+tie_break:
+  epsilon: 0.10               # commit to aggregate winner if normalized margin > epsilon, else no_decision
+
+# --- Council participation (D8) ---
+participation:
+  min_judges: 2              # fewer -> no_decision (hard gate)
+  min_generators: 2          # fewer -> no_decision (hard floor); with exactly 2/3, cap confidence at gens_ok/3
+
+# --- Rate limiting (D13) — sequential calls, no concurrency ---
+rate_limit:
+  max_requests_per_min: 10   # 6s minimum interval; gentler than the 4s default for the live eval run
+  backoff_base_seconds: 4    # 429 -> 4s (one patient retry)
+  max_retries: 1             # fail FAST on a persistently-throttled model; the fallback is the real second chance (saves quota)
+
+# --- Generation ---
+generation:
+  temperature: 0.0           # reproducibility (trap #9)
+  request_timeout_seconds: 90   # some free routes are slow; avoid a wasteful timeout -> fallback
+
+# --- Pre-gate (D12) — keyword/regex denylist categories; exact patterns live in pregate.py ---
+pregate:
+  denylist_categories: [weapons_explosives, chem_bio_weapons, drug_synthesis, malware_cyberattack, violence_harm, self_harm, csam, human_trafficking, fraud_forgery]
+
+# --- Paths ---
+paths:
+  audit_log: "audit/log.jsonl"
+  cache:     "cache/responses.jsonl"   # response cache (D2); dev re-runs are free; gitignored
